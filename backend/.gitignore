@@ -1,0 +1,15 @@
+# Logs
+logs/
+*.log
+*.log.*
+*.gz
+*.json
+
+# Temp uploads
+tmp/
+temp/
+**/uploads/
+.DS_Store
+
+# Env files
+config.env
