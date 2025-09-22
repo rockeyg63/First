@@ -68,20 +68,21 @@ app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Sanitize all incoming inputs to mitigate stored/reflected XSS
-app.use(xssSanitizer);
-
 // Add request logging middleware
 app.use(requestLogger);
 
 app.use(
   fileUpload({
     useTempFiles: true,
-    tempFileDir: path.join(os.tmpdir(), "uploads"), // Windows-friendly temp dir
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+    tempFileDir: path.join(os.tmpdir(), "uploads"),
+    limits: { fileSize: 5 * 1024 * 1024 },
     abortOnLimit: true,
   })
 );
+
+// Sanitize all incoming inputs (now also covers multipart/form-data bodies)
+app.use(xssSanitizer);
+
 app.use("/api/v1/message", messageRouter);
 app.use("/api/v1/user", userRouter);
 app.use("/api/v1/appointment", appointmentRouter);
