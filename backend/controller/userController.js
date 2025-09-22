@@ -3,7 +3,7 @@ import { User } from "../models/userSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import { generateToken } from "../utils/jwtToken.js";
 import cloudinary from "cloudinary";
-import { logger, securityLogger } from '../utils/logger.js';
+import { securityLogger } from '../utils/logger.js'; // removed unused logger
 
 export const patientRegister = catchAsyncErrors(async (req, res, next) => {
   const { firstName, lastName, email, phone, nic, dob, gender, password } =
@@ -191,7 +191,9 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
 });
 
 export const getAllDoctors = catchAsyncErrors(async (req, res, next) => {
-  const doctors = await User.find({ role: "Doctor" });
+  // Return only public fields
+  const doctors = await User.find({ role: "Doctor" })
+    .select("firstName lastName doctorDepartment docAvatar");
   res.status(200).json({
     success: true,
     doctors,

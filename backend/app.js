@@ -16,6 +16,8 @@ import { logger } from "./utils/logger.js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { xssSanitizer } from "./middlewares/xssSanitizer.js";
+import os from "os";
 
 // Create logs directory if it doesn't exist
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,7 +59,7 @@ app.use(hpp());
 app.use(
   cors({
     origin: [process.env.FRONTEND_URL_ONE, process.env.FRONTEND_URL_TWO],
-    method: ["GET", "POST", "DELETE", "PUT"],
+    methods: ["GET", "POST", "DELETE", "PUT"], // fixed key name
     credentials: true,
   })
 );
@@ -66,13 +68,18 @@ app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Sanitize all incoming inputs to mitigate stored/reflected XSS
+app.use(xssSanitizer);
+
 // Add request logging middleware
 app.use(requestLogger);
 
 app.use(
   fileUpload({
     useTempFiles: true,
-    tempFileDir: "/tmp/",
+    tempFileDir: path.join(os.tmpdir(), "uploads"), // Windows-friendly temp dir
+    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+    abortOnLimit: true,
   })
 );
 app.use("/api/v1/message", messageRouter);
