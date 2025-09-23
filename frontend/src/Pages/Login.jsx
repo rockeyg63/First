@@ -80,10 +80,12 @@ const Login = () => {
 
       if (googleButtonRef.current) {
         window.google.accounts.id.renderButton(googleButtonRef.current, {
-          theme: "outline",
+          theme: "filled_blue",
           size: "large",
           shape: "pill",
-          text: "continue_with",
+          text: "signin_with",
+          logo_alignment: "left",
+          width: 320,
         });
       }
 
@@ -157,11 +159,50 @@ const Login = () => {
         </form>
 
         {/* Divider */}
-        <div style={{ margin: "20px 0", color: "gray" }}>or</div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            margin: "24px 0 16px",
+            color: "#8A8A8A",
+            fontWeight: 600,
+          }}
+        >
+          <div style={{ flex: 1, height: 1, background: "#E9E9F2" }} />
+          <span>OR</span>
+          <div style={{ flex: 1, height: 1, background: "#E9E9F2" }} />
+        </div>
 
-        {/* Google Sign-In button mounts here */}
+        {/* Google Sign-In - Highlighted card */}
         <div style={{ display: "flex", justifyContent: "center" }}>
-          <div ref={googleButtonRef} />
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 460,
+              borderRadius: 16,
+              border: "1px solid #E7ECFF",
+              background:
+                "linear-gradient(135deg, #ffffff 0%, #F6F8FF 40%, #EEF2FF 100%)",
+              boxShadow: "0 6px 22px rgba(39, 23, 118, 0.10)",
+              padding: 16,
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                fontWeight: 700,
+                color: "#271776",
+                marginBottom: 10,
+                letterSpacing: 0.2,
+              }}
+            >
+              Continue with Google
+            </div>
+            <div style={{ display: "inline-block" }}>
+              <div ref={googleButtonRef} />
+            </div>
+          </div>
         </div>
       </div>
     </>
