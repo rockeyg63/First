@@ -3,6 +3,8 @@ export const generateToken = (user, message, statusCode, res) => {
   // Determine the cookie name based on the user's role
   const cookieName = user.role === 'Admin' ? 'adminToken' : 'patientToken';
 
+  const isProduction = process.env.NODE_ENV === 'production';
+
   res
     .status(statusCode)
     .cookie(cookieName, token, {
@@ -10,6 +12,11 @@ export const generateToken = (user, message, statusCode, res) => {
         Date.now() + process.env.COOKIE_EXPIRE * 24 * 60 * 60 * 1000
       ),
       httpOnly: true,
+
+      secure: isProduction, // to only send over https in production
+      sameSite: 'strict', // prevents cross-site requests 
+      path: '/',
+
     })
     .json({
       success: true,
