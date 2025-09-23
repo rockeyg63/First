@@ -96,10 +96,12 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
     password,
     role: "Admin",
   });
+  const adminSafe = admin.toObject();
+  delete adminSafe.password;
   res.status(200).json({
     success: true,
     message: "New Admin Registered",
-    admin,
+    admin: adminSafe,
   });
 });
 
@@ -171,10 +173,12 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
       url: cloudinaryResponse.secure_url,
     },
   });
+  const doctorSafe = doctor.toObject();
+  delete doctorSafe.password;
   res.status(200).json({
     success: true,
     message: "New Doctor Registered",
-    doctor,
+    doctor: doctorSafe,
   });
 });
 
