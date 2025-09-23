@@ -81,7 +81,6 @@ const Register = () => {
               toast.info(
                 msg || "Signed in with Google. Please complete your profile."
               );
-              // Stay on this form so the user can complete missing fields
             } else {
               toast.error(msg || "Google sign-up failed");
             }
@@ -127,6 +126,54 @@ const Register = () => {
           Lorem ipsum dolor sit amet consectetur adipisicing elit. Placeat culpa
           voluptas expedita itaque ex, totam ad quod error?
         </p>
+
+        {/* Google Sign-Up - Highlighted card (now above the form) */}
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 460,
+              borderRadius: 16,
+              border: "1px solid #E7ECFF",
+              background:
+                "linear-gradient(135deg, #ffffff 0%, #F6F8FF 40%, #EEF2FF 100%)",
+              boxShadow: "0 6px 22px rgba(39, 23, 118, 0.10)",
+              padding: 16,
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                fontWeight: 700,
+                color: "#271776",
+                marginBottom: 10,
+                letterSpacing: 0.2,
+              }}
+            >
+              Sign up faster with Google
+            </div>
+            <div style={{ display: "inline-block" }}>
+              <div ref={googleButtonRef} />
+            </div>
+          </div>
+        </div>
+
+        {/* Divider */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            margin: "24px 0 16px",
+            color: "#8A8A8A",
+            fontWeight: 600,
+          }}
+        >
+          <div style={{ flex: 1, height: 1, background: "#E9E9F2" }} />
+          <span>OR</span>
+          <div style={{ flex: 1, height: 1, background: "#E9E9F2" }} />
+        </div>
+
         <form onSubmit={handleRegistration}>
           <div>
             <input
@@ -202,53 +249,6 @@ const Register = () => {
             <button type="submit">Register</button>
           </div>
         </form>
-
-        {/* Divider */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            margin: "24px 0 16px",
-            color: "#8A8A8A",
-            fontWeight: 600,
-          }}
-        >
-          <div style={{ flex: 1, height: 1, background: "#E9E9F2" }} />
-          <span>OR</span>
-          <div style={{ flex: 1, height: 1, background: "#E9E9F2" }} />
-        </div>
-
-        {/* Google Sign-Up - Highlighted card */}
-        <div style={{ display: "flex", justifyContent: "center" }}>
-          <div
-            style={{
-              width: "100%",
-              maxWidth: 460,
-              borderRadius: 16,
-              border: "1px solid #E7ECFF",
-              background:
-                "linear-gradient(135deg, #ffffff 0%, #F6F8FF 40%, #EEF2FF 100%)",
-              boxShadow: "0 6px 22px rgba(39, 23, 118, 0.10)",
-              padding: 16,
-              textAlign: "center",
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 700,
-                color: "#271776",
-                marginBottom: 10,
-                letterSpacing: 0.2,
-              }}
-            >
-              Sign up faster with Google
-            </div>
-            <div style={{ display: "inline-block" }}>
-              <div ref={googleButtonRef} />
-            </div>
-          </div>
-        </div>
       </div>
     </>
   );
