@@ -250,6 +250,12 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
       return next(new ErrorHandler("Only Patients can sign up via Google.", 403));
     }
 
+    // Ensure name validation passes (minLength: 3)
+    const safeFirstName =
+      profile.firstName && profile.firstName.length >= 3 ? profile.firstName : "Google";
+    const safeLastName =
+      profile.lastName && profile.lastName.length >= 3 ? profile.lastName : "User";
+
     // Optional: upload Google avatar to Cloudinary (fallback to direct URL)
     let avatar = {};
     if (profile.picture) {
@@ -265,45 +271,43 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
       }
     }
 
-    // Random password to satisfy schema; user can change it later if needed
     const randomPassword = crypto.randomBytes(24).toString("hex");
 
     try {
       user = await User.create({
-        // Use whatever your schema supports; extra fields will be ignored if schema is strict
-        name:
-          `${profile.firstName || ""} ${profile.lastName || ""}`.trim() ||
-          "Google User",
-        firstName: profile.firstName,
-        lastName: profile.lastName,
+        firstName: safeFirstName,
+        lastName: safeLastName,
         email: profile.email,
         password: randomPassword,
         role: "Patient",
         avatar,
-        // Provider metadata (safe to ignore if not in schema)
         fromGoogle: true,
         provider: "google",
         providerId: profile.sub,
         emailVerified: true,
-        profileCompleted: false,
+        profileCompleted: false, // allows missing phone/nic/dob/gender
       });
     } catch (err) {
-      // If your User schema requires additional fields (phone/nic/dob/gender),
-      // this will fail — surface a clear message so the UI can route to a profile form.
       return next(
         new ErrorHandler(
-          "Auto-creation failed due to missing required fields. Please complete profile details.",
+          "Auto-creation failed. Please try again or register manually.",
           409
         )
       );
     }
   } else {
-    // Enforce role match if provided
     if (role && role !== user.role) {
       return next(new ErrorHandler(`${user.role} not authorized for this resource!`, 403));
     }
   }
 
-  // Issue your existing app JWT cookie
-  generateToken(user, "Login Successfully!", user.isNew ? 201 : 200, res);
+  // Issue your existing app JWT cookie and include completion flag
+  const needsProfileCompletion = !user.profileCompleted;
+  generateToken(user, needsProfileCompletion ? "Login Successful. Please complete your profile." : "Login Successfully!", user.isNew ? 201 : 200, res);
+
+  res.status(user.isNew ? 201 : 200).json({
+    success: true,
+    message: user.isNew ? "User Registered via Google!" : "Login Successfully!",
+    user,
+  });
 });
