@@ -2,6 +2,7 @@ import { catchAsyncErrors } from "../middlewares/catchAsyncErrors.js";
 import { User } from "../models/userSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import { generateToken } from "../utils/jwtToken.js";
+import crypto from "crypto";
 import cloudinary from "cloudinary";
 import { verifyGoogleIdToken } from "../utils/googleAuth.js";
 
@@ -240,22 +241,69 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Google email is not verified!", 403));
   }
 
-  // Only allow sign-in for already-registered users (email match)
-  const user = await User.findOne({ email: profile.email }).select("+password");
+  // Find existing user by email
+  let user = await User.findOne({ email: profile.email }).select("+password");
+
+  // Auto-create a Patient on first Google login
   if (!user) {
-    return next(
-      new ErrorHandler(
-        "No account found with this Google email. Please register first.",
-        404
-      )
-    );
+    if (role !== "Patient") {
+      return next(new ErrorHandler("Only Patients can sign up via Google.", 403));
+    }
+
+    // Optional: upload Google avatar to Cloudinary (fallback to direct URL)
+    let avatar = {};
+    if (profile.picture) {
+      try {
+        const upload = await cloudinary.v2.uploader.upload(profile.picture, {
+          folder: "hospital/users",
+          public_id: `google_${profile.sub}`,
+          overwrite: true,
+        });
+        avatar = { public_id: upload.public_id, url: upload.secure_url };
+      } catch {
+        avatar = { url: profile.picture };
+      }
+    }
+
+    // Random password to satisfy schema; user can change it later if needed
+    const randomPassword = crypto.randomBytes(24).toString("hex");
+
+    try {
+      user = await User.create({
+        // Use whatever your schema supports; extra fields will be ignored if schema is strict
+        name:
+          `${profile.firstName || ""} ${profile.lastName || ""}`.trim() ||
+          "Google User",
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        email: profile.email,
+        password: randomPassword,
+        role: "Patient",
+        avatar,
+        // Provider metadata (safe to ignore if not in schema)
+        fromGoogle: true,
+        provider: "google",
+        providerId: profile.sub,
+        emailVerified: true,
+        profileCompleted: false,
+      });
+    } catch (err) {
+      // If your User schema requires additional fields (phone/nic/dob/gender),
+      // this will fail — surface a clear message so the UI can route to a profile form.
+      return next(
+        new ErrorHandler(
+          "Auto-creation failed due to missing required fields. Please complete profile details.",
+          409
+        )
+      );
+    }
+  } else {
+    // Enforce role match if provided
+    if (role && role !== user.role) {
+      return next(new ErrorHandler(`${user.role} not authorized for this resource!`, 403));
+    }
   }
 
-  // Enforce role match if provided
-  if (role && role !== user.role) {
-    return next(new ErrorHandler(`${user.role} not authorized for this resource!`, 403));
-  }
-
-  // Issue your app JWT in cookie
-  generateToken(user, "Login Successfully!", 201, res);
+  // Issue your existing app JWT cookie
+  generateToken(user, "Login Successfully!", user.isNew ? 201 : 200, res);
 });
