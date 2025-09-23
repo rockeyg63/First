@@ -201,11 +201,10 @@ export const logoutAdmin = catchAsyncErrors(async (req, res, next) => {
     .cookie("adminToken", "", {
       httpOnly: true,
       expires: new Date(Date.now()),
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
     })
-    .json({
-      success: true,
-      message: "Admin Logged Out Successfully.",
-    });
+    .json({ success: true, message: "Admin Logged Out Successfully." });
 });
 
 // Logout function for frontend patient
@@ -215,9 +214,8 @@ export const logoutPatient = catchAsyncErrors(async (req, res, next) => {
     .cookie("patientToken", "", {
       httpOnly: true,
       expires: new Date(Date.now()),
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
     })
-    .json({
-      success: true,
-      message: "Patient Logged Out Successfully.",
-    });
+    .json({ success: true, message: "Patient Logged Out Successfully." });
 });
