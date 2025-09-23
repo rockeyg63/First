@@ -3,6 +3,7 @@ import { User } from "../models/userSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import { generateToken } from "../utils/jwtToken.js";
 import cloudinary from "cloudinary";
+import { verifyGoogleIdToken } from "../utils/googleAuth.js";
 
 export const patientRegister = catchAsyncErrors(async (req, res, next) => {
   const { firstName, lastName, email, phone, nic, dob, gender, password } =
@@ -220,4 +221,41 @@ export const logoutPatient = catchAsyncErrors(async (req, res, next) => {
       success: true,
       message: "Patient Logged Out Successfully.",
     });
+});
+
+export const googleLogin = catchAsyncErrors(async (req, res, next) => {
+  const { idToken, role = "Patient" } = req.body;
+  if (!idToken) {
+    return next(new ErrorHandler("Google ID token is required!", 400));
+  }
+
+  let profile;
+  try {
+    profile = await verifyGoogleIdToken(idToken);
+  } catch {
+    return next(new ErrorHandler("Invalid Google token!", 401));
+  }
+
+  if (!profile.emailVerified) {
+    return next(new ErrorHandler("Google email is not verified!", 403));
+  }
+
+  // Only allow sign-in for already-registered users (email match)
+  const user = await User.findOne({ email: profile.email }).select("+password");
+  if (!user) {
+    return next(
+      new ErrorHandler(
+        "No account found with this Google email. Please register first.",
+        404
+      )
+    );
+  }
+
+  // Enforce role match if provided
+  if (role && role !== user.role) {
+    return next(new ErrorHandler(`${user.role} not authorized for this resource!`, 403));
+  }
+
+  // Issue your app JWT in cookie
+  generateToken(user, "Login Successfully!", 201, res);
 });
