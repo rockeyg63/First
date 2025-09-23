@@ -5,8 +5,14 @@ import { generateToken } from "../utils/jwtToken.js";
 import cloudinary from "cloudinary";
 
 export const patientRegister = catchAsyncErrors(async (req, res, next) => {
-  const { firstName, lastName, email, phone, nic, dob, gender, password } =
-    req.body;
+  const firstName = String(req.body.firstName ?? "");
+  const lastName = String(req.body.lastName ?? "");
+  const email = String(req.body.email ?? "");
+  const phone = String(req.body.phone ?? "");
+  const nic = String(req.body.nic ?? "");
+  const dob = req.body.dob;
+  const gender = String(req.body.gender ?? "");
+  const password = String(req.body.password ?? "");
   if (
     !firstName ||
     !lastName ||
@@ -40,7 +46,10 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
 });
 
 export const login = catchAsyncErrors(async (req, res, next) => {
-  const { email, password, confirmPassword, role } = req.body;
+  const email = String(req.body.email ?? "");
+  const password = String(req.body.password ?? "");
+  const confirmPassword = String(req.body.confirmPassword ?? "");
+  const role = String(req.body.role ?? "");
   if (!email || !password || !confirmPassword || !role) {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }

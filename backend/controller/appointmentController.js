@@ -4,21 +4,19 @@ import { Appointment } from "../models/appointmentSchema.js";
 import { User } from "../models/userSchema.js";
 
 export const postAppointment = catchAsyncErrors(async (req, res, next) => {
-  const {
-    firstName,
-    lastName,
-    email,
-    phone,
-    nic,
-    dob,
-    gender,
-    appointment_date,
-    department,
-    doctor_firstName,
-    doctor_lastName,
-    hasVisited,
-    address,
-  } = req.body;
+  const firstName = String(req.body.firstName ?? "");
+  const lastName = String(req.body.lastName ?? "");
+  const email = String(req.body.email ?? "");
+  const phone = String(req.body.phone ?? "");
+  const nic = String(req.body.nic ?? "");
+  const dob = req.body.dob; // date validated by schema
+  const gender = String(req.body.gender ?? "");
+  const appointment_date = String(req.body.appointment_date ?? "");
+  const department = String(req.body.department ?? "");
+  const doctor_firstName = String(req.body.doctor_firstName ?? "");
+  const doctor_lastName = String(req.body.doctor_lastName ?? "");
+  const hasVisited = Boolean(req.body.hasVisited);
+  const address = String(req.body.address ?? "");
   if (
     !firstName ||
     !lastName ||
@@ -91,15 +89,23 @@ export const getAllAppointments = catchAsyncErrors(async (req, res, next) => {
 export const updateAppointmentStatus = catchAsyncErrors(
   async (req, res, next) => {
     const { id } = req.params;
-    let appointment = await Appointment.findById(id);
+    const { status } = req.body; // ALLOWLIST
+    if (!["Pending", "Accepted", "Rejected"].includes(status)) {
+      return next(new ErrorHandler("Invalid status value!", 400));
+    }
+    const appointment = await Appointment.findById(id);
     if (!appointment) {
       return next(new ErrorHandler("Appointment not found!", 404));
     }
-    appointment = await Appointment.findByIdAndUpdate(id, req.body, {
-      new: true,
-      runValidators: true,
-      useFindAndModify: false,
-    });
+    await Appointment.findByIdAndUpdate(
+      id,
+      { status }, // ONLY update status
+      {
+        new: true,
+        runValidators: true,
+        useFindAndModify: false,
+      }
+    );
     res.status(200).json({
       success: true,
       message: "Appointment Status Updated!",
