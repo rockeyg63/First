@@ -20,7 +20,9 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
 
-  const isRegistered = await User.findOne({ email });
+  const normalizedEmail = String(email).trim().toLowerCase();
+
+  const isRegistered = await User.findOne({ email: normalizedEmail });
   if (isRegistered) {
     return next(new ErrorHandler("User already Registered!", 400));
   }
@@ -28,7 +30,7 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
   const user = await User.create({
     firstName,
     lastName,
-    email,
+    email: normalizedEmail,
     phone,
     nic,
     dob,
@@ -40,16 +42,14 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
 });
 
 export const login = catchAsyncErrors(async (req, res, next) => {
-  const { email, password, confirmPassword, role } = req.body;
-  if (!email || !password || !confirmPassword || !role) {
+  const { email, password, role } = req.body;
+  if (!email || !password || !role) {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
-  if (password !== confirmPassword) {
-    return next(
-      new ErrorHandler("Password & Confirm Password Do Not Match!", 400)
-    );
-  }
-  const user = await User.findOne({ email }).select("+password");
+
+  const normalizedEmail = String(email).trim().toLowerCase();
+
+  const user = await User.findOne({ email: normalizedEmail }).select("+password");
   if (!user) {
     return next(new ErrorHandler("Invalid Email Or Password!", 400));
   }
@@ -80,7 +80,9 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
 
-  const isRegistered = await User.findOne({ email });
+  const normalizedEmail = String(email).trim().toLowerCase();
+
+  const isRegistered = await User.findOne({ email: normalizedEmail });
   if (isRegistered) {
     return next(new ErrorHandler("Admin With This Email Already Exists!", 400));
   }
@@ -88,7 +90,7 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
   const admin = await User.create({
     firstName,
     lastName,
-    email,
+    email: normalizedEmail,
     phone,
     nic,
     dob,
@@ -139,7 +141,10 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
   ) {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
-  const isRegistered = await User.findOne({ email });
+
+  const normalizedEmail = String(email).trim().toLowerCase();
+
+  const isRegistered = await User.findOne({ email: normalizedEmail });
   if (isRegistered) {
     return next(
       new ErrorHandler("Doctor With This Email Already Exists!", 400)
@@ -160,7 +165,7 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
   const doctor = await User.create({
     firstName,
     lastName,
-    email,
+    email: normalizedEmail,
     phone,
     nic,
     dob,
