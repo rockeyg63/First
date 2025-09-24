@@ -3,6 +3,7 @@ import { User } from "../models/userSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import { generateToken } from "../utils/jwtToken.js";
 import cloudinary from "cloudinary";
+import bcrypt from "bcrypt";
 
 export const patientRegister = catchAsyncErrors(async (req, res, next) => {
   const { firstName, lastName, email, phone, nic, dob, gender, password } =
@@ -20,23 +21,55 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
 
+  // timimg attack prevention
+  const startTime = Date.now();
+
   const isRegistered = await User.findOne({ email });
   if (isRegistered) {
-    return next(new ErrorHandler("User already Registered!", 400));
+    // do not reveal that email exist already
+    // simulate the reg. process timing instead
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    // don't indicate email already exists
+    return res.status(200).json({
+      success: true,
+      message: "Registration successful! Please check your email for verification instructions.",
+    });
   }
 
-  const user = await User.create({
-    firstName,
-    lastName,
-    email,
-    phone,
-    nic,
-    dob,
-    gender,
-    password,
-    role: "Patient",
-  });
-  generateToken(user, "User Registered!", 200, res);
+  try {
+    const user = await User.create({
+      firstName,
+      lastName,
+      email,
+      phone,
+      nic,
+      dob,
+      gender,
+      password,
+      role: "Patient",
+    });
+
+    // adding minimum response time to prevent timing attacks
+    const elapsedTime = Date.now() - startTime;
+    const minResponseTime = 1000; // 1 sec minimum
+    if (elapsedTime < minResponseTime) {
+      await new Promise(resolve => setTimeout(resolve, minResponseTime - elapsedTime));
+    }
+
+    generateToken(user, "User Registered Successfully!", 200, res);
+  } catch (error) {
+
+    // handling duplicate key errors or other validation errors
+    if (error.code === 11000) {
+      // duplicate key error - but not revealing which field
+      return res.status(200).json({
+        success: true,
+        message: "Registration successful! Please check your email for verification instructions.",
+      });
+    }
+    return next(new ErrorHandler("Registration failed. Please try again.", 400));
+  }
 });
 
 export const login = catchAsyncErrors(async (req, res, next) => {
@@ -49,18 +82,60 @@ export const login = catchAsyncErrors(async (req, res, next) => {
       new ErrorHandler("Password & Confirm Password Do Not Match!", 400)
     );
   }
-  const user = await User.findOne({ email }).select("+password");
-  if (!user) {
-    return next(new ErrorHandler("Invalid Email Or Password!", 400));
+
+  // simuleting timing to prevent timing attacks
+  const startTime = Date.now();
+  
+  // find user and include failed login attempts
+  const user = await User.findOne({ email }).select("+password +failedLoginAttempts +accountLockUntil");
+  
+  // will always do password comparing to prevent timing attacks
+  let isPasswordMatch = false;
+  if (user) {
+    isPasswordMatch = await user.comparePassword(password);
+  } else {
+    // do a test hash comparison to keep consistent timing
+    await bcrypt.compare(password, '$2b$10$dummy.hash.to.prevent.timing.attacks');
   }
 
-  const isPasswordMatch = await user.comparePassword(password);
+  // general error message to prevent user enumeration
+  const genericError = "Invalid credentials. Please check your email and password.";
+
+  // Check if user exists and account is not locked
+  if (!user) {
+    return next(new ErrorHandler(genericError, 400));
+  }
+
+  // check if account is locked
+  if (user.isLocked) {
+    await user.incFailedLoginAttempts();
+    return next(new ErrorHandler("Account temporarily locked due to too many failed login attempts. Please try again later.", 423));
+  }
+
+  // check password
   if (!isPasswordMatch) {
-    return next(new ErrorHandler("Invalid Email Or Password!", 400));
+    await user.incFailedLoginAttempts();
+    return next(new ErrorHandler(genericError, 400));
   }
+
+  // check users role-- not revealing specific role info
   if (role !== user.role) {
-    return next(new ErrorHandler(`User Not Found With This Role!`, 400));
+    await user.incFailedLoginAttempts();
+    return next(new ErrorHandler(genericError, 400));
   }
+
+  // successful login--so reset failed tries
+  if (user.failedLoginAttempts > 0) {
+    await user.resetFailedLoginAttempts();
+  }
+
+  // add min response time to prevent timing attacks
+  const elapsedTime = Date.now() - startTime;
+  const minResponseTime = 1000; // 1 second minimum
+  if (elapsedTime < minResponseTime) {
+    await new Promise(resolve => setTimeout(resolve, minResponseTime - elapsedTime));
+  }
+
   generateToken(user, "Login Successfully!", 201, res);
 });
 
@@ -82,25 +157,33 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
 
   const isRegistered = await User.findOne({ email });
   if (isRegistered) {
-    return next(new ErrorHandler("Admin With This Email Already Exists!", 400));
+    // don't let them know email exists already
+    return next(new ErrorHandler("Admin registration failed. Please try again with different details.", 400));
   }
 
-  const admin = await User.create({
-    firstName,
-    lastName,
-    email,
-    phone,
-    nic,
-    dob,
-    gender,
-    password,
-    role: "Admin",
-  });
-  res.status(200).json({
-    success: true,
-    message: "New Admin Registered",
-    admin,
-  });
+  try {
+    const admin = await User.create({
+      firstName,
+      lastName,
+      email,
+      phone,
+      nic,
+      dob,
+      gender,
+      password,
+      role: "Admin",
+    });
+    res.status(200).json({
+      success: true,
+      message: "New Admin Registered Successfully",
+      admin,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return next(new ErrorHandler("Admin registration failed. Please try again with different details.", 400));
+    }
+    return next(new ErrorHandler("Admin registration failed. Please try again.", 400));
+  }
 });
 
 export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {

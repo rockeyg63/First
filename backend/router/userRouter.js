@@ -13,13 +13,19 @@ import {
   isAdminAuthenticated,
   isPatientAuthenticated,
 } from "../middlewares/auth.js";
+import {
+  loginRateLimit,
+  registrationRateLimit,
+  generalRateLimit,
+} from "../middlewares/rateLimiter.js";
 
 const router = express.Router();
 
-router.post("/patient/register", patientRegister);
-router.post("/login", login);
-router.post("/admin/addnew", isAdminAuthenticated, addNewAdmin);
-router.post("/doctor/addnew", isAdminAuthenticated, addNewDoctor);
+router.post("/patient/register", registrationRateLimit, patientRegister);
+router.post("/login", loginRateLimit, login);
+router.post("/admin/addnew", generalRateLimit, isAdminAuthenticated, addNewAdmin);
+router.post("/doctor/addnew", generalRateLimit, isAdminAuthenticated, addNewDoctor);
+
 router.get("/doctors", getAllDoctors);
 router.get("/patient/me", isPatientAuthenticated, getUserDetails);
 router.get("/admin/me", isAdminAuthenticated, getUserDetails);
