@@ -3,6 +3,7 @@ import { User } from "../models/userSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import { generateToken } from "../utils/jwtToken.js";
 import cloudinary from "cloudinary";
+import { securityLogger } from '../utils/logger.js'; // removed unused logger
 
 export const patientRegister = catchAsyncErrors(async (req, res, next) => {
   const { firstName, lastName, email, phone, nic, dob, gender, password } =
@@ -41,7 +42,16 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
 
 export const login = catchAsyncErrors(async (req, res, next) => {
   const { email, password, confirmPassword, role } = req.body;
+  
+  // Log login attempt (redacting password)
+  securityLogger.info(`Login attempt`, { 
+    email,
+    role,
+    ip: req.ip || req.headers['x-forwarded-for']
+  });
+  
   if (!email || !password || !confirmPassword || !role) {
+    securityLogger.warn(`Login failed: Incomplete form`, { email, role });
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
   if (password !== confirmPassword) {
@@ -61,6 +71,8 @@ export const login = catchAsyncErrors(async (req, res, next) => {
   if (role !== user.role) {
     return next(new ErrorHandler(`User Not Found With This Role!`, 400));
   }
+  
+  securityLogger.info(`Login successful`, { userId: user._id, email, role });
   generateToken(user, "Login Successfully!", 201, res);
 });
 
@@ -179,7 +191,9 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
 });
 
 export const getAllDoctors = catchAsyncErrors(async (req, res, next) => {
-  const doctors = await User.find({ role: "Doctor" });
+  // Return only public fields
+  const doctors = await User.find({ role: "Doctor" })
+    .select("firstName lastName doctorDepartment docAvatar");
   res.status(200).json({
     success: true,
     doctors,
@@ -196,6 +210,8 @@ export const getUserDetails = catchAsyncErrors(async (req, res, next) => {
 
 // Logout function for dashboard admin
 export const logoutAdmin = catchAsyncErrors(async (req, res, next) => {
+  securityLogger.info(`Admin logged out`, { userId: req.user._id });
+  
   res
     .status(201)
     .cookie("adminToken", "", {
@@ -210,6 +226,8 @@ export const logoutAdmin = catchAsyncErrors(async (req, res, next) => {
 
 // Logout function for frontend patient
 export const logoutPatient = catchAsyncErrors(async (req, res, next) => {
+  securityLogger.info(`Patient logged out`, { userId: req.user._id });
+  
   res
     .status(201)
     .cookie("patientToken", "", {

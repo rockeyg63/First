@@ -8,14 +8,58 @@ import { errorMiddleware } from "./middlewares/error.js";
 import messageRouter from "./router/messageRouter.js";
 import userRouter from "./router/userRouter.js";
 import appointmentRouter from "./router/appointmentRouter.js";
+import helmet from "helmet";
+import mongoSanitize from "express-mongo-sanitize";
+import hpp from "hpp";
+import { requestLogger } from "./middlewares/requestLogger.js";
+import { logger } from "./utils/logger.js";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { xssSanitizer } from "./middlewares/xssSanitizer.js";
+import os from "os";
+
+// Create logs directory if it doesn't exist
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const logsDir = path.join(__dirname, "logs");
+if (!fs.existsSync(logsDir)) {
+  fs.mkdirSync(logsDir);
+}
 
 const app = express();
 config({ path: "./config.env" });
 
+// Security headers
+app.use(helmet());
+// Optional CSP (tune as needed; relax for dev if it breaks tooling)
+app.use(
+  helmet.contentSecurityPolicy({
+    useDefaults: true,
+    directives: {
+      "default-src": ["'self'"],
+      "img-src": ["'self'", "data:", "blob:", "https://res.cloudinary.com"],
+      "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+      "font-src": ["'self'", "https://fonts.gstatic.com"],
+      "connect-src": [
+        "'self'",
+        process.env.FRONTEND_URL_ONE,
+        process.env.FRONTEND_URL_TWO,
+        "http://localhost:5000",
+        "http://localhost:5173",
+        "http://localhost:5174",
+      ].filter(Boolean),
+    },
+  })
+);
+
+// Prevent parameter pollution and basic NoSQL injection vectors
+app.use(mongoSanitize());
+app.use(hpp());
+
 app.use(
   cors({
     origin: [process.env.FRONTEND_URL_ONE, process.env.FRONTEND_URL_TWO],
-    method: ["GET", "POST", "DELETE", "PUT"],
+    methods: ["GET", "POST", "DELETE", "PUT"], // fixed key name
     credentials: true,
   })
 );
@@ -24,12 +68,21 @@ app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Add request logging middleware
+app.use(requestLogger);
+
 app.use(
   fileUpload({
     useTempFiles: true,
-    tempFileDir: "/tmp/",
+    tempFileDir: path.join(os.tmpdir(), "uploads"),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    abortOnLimit: true,
   })
 );
+
+// Sanitize all incoming inputs (now also covers multipart/form-data bodies)
+app.use(xssSanitizer);
+
 app.use("/api/v1/message", messageRouter);
 app.use("/api/v1/user", userRouter);
 app.use("/api/v1/appointment", appointmentRouter);
@@ -37,4 +90,11 @@ app.use("/api/v1/appointment", appointmentRouter);
 dbConnection();
 
 app.use(errorMiddleware);
+
+// Log when server is ready
+process.on("SIGINT", () => {
+  logger.info("Application shutting down");
+  process.exit(0);
+});
+
 export default app;
