@@ -18,26 +18,48 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: [true, "Email Is Required!"],
     validate: [validator.isEmail, "Provide A Valid Email!"],
+    unique: true,
+    lowercase: true,
   },
   phone: {
     type: String,
-    required: [true, "Phone Is Required!"],
+    required: [
+      function () {
+        return !(this.fromGoogle && !this.profileCompleted);
+      },
+      "Phone Is Required!",
+    ],
     minLength: [11, "Phone Number Must Contain Exact 11 Digits!"],
     maxLength: [11, "Phone Number Must Contain Exact 11 Digits!"],
   },
   nic: {
     type: String,
-    required: [true, "NIC Is Required!"],
+    required: [
+      function () {
+        return !(this.fromGoogle && !this.profileCompleted);
+      },
+      "NIC Is Required!",
+    ],
     minLength: [13, "NIC Must Contain Only 13 Digits!"],
     maxLength: [13, "NIC Must Contain Only 13 Digits!"],
   },
   dob: {
     type: Date,
-    required: [true, "DOB Is Required!"],
+    required: [
+      function () {
+        return !(this.fromGoogle && !this.profileCompleted);
+      },
+      "DOB Is Required!",
+    ],
   },
   gender: {
     type: String,
-    required: [true, "Gender Is Required!"],
+    required: [
+      function () {
+        return !(this.fromGoogle && !this.profileCompleted);
+      },
+      "Gender Is Required!",
+    ],
     enum: ["Male", "Female"],
   },
   password: {
@@ -58,6 +80,17 @@ const userSchema = new mongoose.Schema({
     public_id: String,
     url: String,
   },
+  // New optional avatar for patients/general users
+  avatar: {
+    public_id: String,
+    url: String,
+  },
+  // Provider metadata and profile state
+  fromGoogle: { type: Boolean, default: false },
+  provider: { type: String, enum: ["google"], default: undefined },
+  providerId: { type: String },
+  emailVerified: { type: Boolean, default: false },
+  profileCompleted: { type: Boolean, default: false },
 });
 
 userSchema.pre("save", async function (next) {

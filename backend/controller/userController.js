@@ -2,7 +2,9 @@ import { catchAsyncErrors } from "../middlewares/catchAsyncErrors.js";
 import { User } from "../models/userSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import { generateToken } from "../utils/jwtToken.js";
+import crypto from "crypto";
 import cloudinary from "cloudinary";
+import { verifyGoogleIdToken } from "../utils/googleAuth.js";
 import { securityLogger } from '../utils/logger.js'; // removed unused logger
 
 export const patientRegister = catchAsyncErrors(async (req, res, next) => {
@@ -248,4 +250,92 @@ export const logoutPatient = catchAsyncErrors(async (req, res, next) => {
       success: true,
       message: "Patient Logged Out Successfully.",
     });
+});
+
+export const googleLogin = catchAsyncErrors(async (req, res, next) => {
+  const { idToken, role = "Patient" } = req.body;
+  if (!idToken) {
+    return next(new ErrorHandler("Google ID token is required!", 400));
+  }
+
+  let profile;
+  try {
+    profile = await verifyGoogleIdToken(idToken);
+  } catch {
+    return next(new ErrorHandler("Invalid Google token!", 401));
+  }
+
+  if (!profile.emailVerified) {
+    return next(new ErrorHandler("Google email is not verified!", 403));
+  }
+
+  // Find existing user by email
+  let user = await User.findOne({ email: profile.email }).select("+password");
+
+  // Auto-create a Patient on first Google login
+  if (!user) {
+    if (role !== "Patient") {
+      return next(new ErrorHandler("Only Patients can sign up via Google.", 403));
+    }
+
+    // Ensure name validation passes (minLength: 3)
+    const safeFirstName =
+      profile.firstName && profile.firstName.length >= 3 ? profile.firstName : "Google";
+    const safeLastName =
+      profile.lastName && profile.lastName.length >= 3 ? profile.lastName : "User";
+
+    // Optional: upload Google avatar to Cloudinary (fallback to direct URL)
+    let avatar = {};
+    if (profile.picture) {
+      try {
+        const upload = await cloudinary.v2.uploader.upload(profile.picture, {
+          folder: "hospital/users",
+          public_id: `google_${profile.sub}`,
+          overwrite: true,
+        });
+        avatar = { public_id: upload.public_id, url: upload.secure_url };
+      } catch {
+        avatar = { url: profile.picture };
+      }
+    }
+
+    const randomPassword = crypto.randomBytes(24).toString("hex");
+
+    try {
+      user = await User.create({
+        firstName: safeFirstName,
+        lastName: safeLastName,
+        email: profile.email,
+        password: randomPassword,
+        role: "Patient",
+        avatar,
+        fromGoogle: true,
+        provider: "google",
+        providerId: profile.sub,
+        emailVerified: true,
+        profileCompleted: false, // allows missing phone/nic/dob/gender
+      });
+    } catch (err) {
+      return next(
+        new ErrorHandler(
+          "Auto-creation failed. Please try again or register manually.",
+          409
+        )
+      );
+    }
+  } else {
+    if (role && role !== user.role) {
+      return next(new ErrorHandler(`${user.role} not authorized for this resource!`, 403));
+    }
+  }
+
+  // Issue your existing app JWT cookie and include completion flag
+  const needsProfileCompletion = !user.profileCompleted;
+  generateToken(user, needsProfileCompletion ? "Login Successful. Please complete your profile." : "Login Successfully!", user.isNew ? 201 : 200, res);
+
+  res.status(user.isNew ? 201 : 200).json({
+    success: true,
+    message: user.isNew ? "User Registered via Google!" : "Login Successfully!",
+    user,
+  });
 });
