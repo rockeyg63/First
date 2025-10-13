@@ -6,7 +6,7 @@ import crypto from "crypto";
 import cloudinary from "cloudinary";
 import bcrypt from "bcrypt";
 import { verifyGoogleIdToken } from "../utils/googleAuth.js";
-import { securityLogger } from '../utils/logger.js'; // removed unused logger
+import { securityLogger } from '../utils/logger.js';
 
 export const patientRegister = catchAsyncErrors(async (req, res, next) => {
   const firstName = String(req.body.firstName ?? "");
@@ -17,6 +17,7 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
   const dob = req.body.dob;
   const gender = String(req.body.gender ?? "");
   const password = String(req.body.password ?? "");
+  
   if (
     !firstName ||
     !lastName ||
@@ -30,16 +31,18 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
 
-  // timimg attack prevention
+  // Timing attack prevention
   const startTime = Date.now();
 
-  const isRegistered = await User.findOne({ email });
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const isRegistered = await User.findOne({ email: normalizedEmail });
+
   if (isRegistered) {
-    // do not reveal that email exist already
-    // simulate the reg. process timing instead
+    // Do not reveal that email exists already
+    // Simulate the registration process timing instead
     await new Promise(resolve => setTimeout(resolve, 500));
     
-    // don't indicate email already exists
+    // Don't indicate email already exists
     return res.status(200).json({
       success: true,
       message: "Registration successful! Please check your email for verification instructions.",
@@ -50,7 +53,7 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
     const user = await User.create({
       firstName,
       lastName,
-      email,
+      email: normalizedEmail,
       phone,
       nic,
       dob,
@@ -59,7 +62,7 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
       role: "Patient",
     });
 
-    // adding minimum response time to prevent timing attacks
+    // Adding minimum response time to prevent timing attacks
     const elapsedTime = Date.now() - startTime;
     const minResponseTime = 1000; // 1 sec minimum
     if (elapsedTime < minResponseTime) {
@@ -68,10 +71,9 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
 
     generateToken(user, "User Registered Successfully!", 200, res);
   } catch (error) {
-
-    // handling duplicate key errors or other validation errors
+    // Handling duplicate key errors or other validation errors
     if (error.code === 11000) {
-      // duplicate key error - but not revealing which field
+      // Duplicate key error - but not revealing which field
       return res.status(200).json({
         success: true,
         message: "Registration successful! Please check your email for verification instructions.",
@@ -82,7 +84,7 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
 });
 
 export const login = catchAsyncErrors(async (req, res, next) => {
-// Normalize and sanitize inputs safely
+  // Normalize and sanitize inputs safely
   const email = String(req.body.email ?? "").trim().toLowerCase();
   const password = String(req.body.password ?? "").trim();
   const confirmPassword = String(req.body.confirmPassword ?? "").trim();
@@ -94,33 +96,35 @@ export const login = catchAsyncErrors(async (req, res, next) => {
     role,
     ip: req.ip || req.headers["x-forwarded-for"],
   });
+
   // Validate inputs
   if (!email || !password || !confirmPassword || !role) {
     securityLogger.warn(`Login failed: Incomplete form`, { email, role });
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
+
   if (password !== confirmPassword) {
     return next(
       new ErrorHandler("Password & Confirm Password Do Not Match!", 400)
     );
   }
 
-  // simuleting timing to prevent timing attacks
+  // Simulating timing to prevent timing attacks
   const startTime = Date.now();
   
-  // find user and include failed login attempts
+  // Find user and include failed login attempts
   const user = await User.findOne({ email }).select("+password +failedLoginAttempts +accountLockUntil");
   
-  // will always do password comparing to prevent timing attacks
+  // Will always do password comparing to prevent timing attacks
   let isPasswordMatch = false;
   if (user) {
     isPasswordMatch = await user.comparePassword(password);
   } else {
-    // do a test hash comparison to keep consistent timing
+    // Do a test hash comparison to keep consistent timing
     await bcrypt.compare(password, '$2b$10$dummy.hash.to.prevent.timing.attacks');
   }
 
-  // general error message to prevent user enumeration
+  // General error message to prevent user enumeration
   const genericError = "Invalid credentials. Please check your email and password.";
 
   // Check if user exists and account is not locked
@@ -128,44 +132,44 @@ export const login = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler(genericError, 400));
   }
 
-  // check if account is locked
+  // Check if account is locked
   if (user.isLocked) {
     await user.incFailedLoginAttempts();
     return next(new ErrorHandler("Account temporarily locked due to too many failed login attempts. Please try again later.", 423));
   }
 
-  // check password
+  // Check password
   if (!isPasswordMatch) {
     await user.incFailedLoginAttempts();
     return next(new ErrorHandler(genericError, 400));
   }
 
-  // check users role-- not revealing specific role info
+  // Check user's role - not revealing specific role info
   if (role !== user.role) {
     await user.incFailedLoginAttempts();
     return next(new ErrorHandler(genericError, 400));
   }
 
-  // successful login--so reset failed tries
+  // Successful login - so reset failed tries
   if (user.failedLoginAttempts > 0) {
     await user.resetFailedLoginAttempts();
   }
 
-  // add min response time to prevent timing attacks
+  // Add min response time to prevent timing attacks
   const elapsedTime = Date.now() - startTime;
   const minResponseTime = 1000; // 1 second minimum
   if (elapsedTime < minResponseTime) {
     await new Promise(resolve => setTimeout(resolve, minResponseTime - elapsedTime));
   }
 
-  
   securityLogger.info(`Login successful`, { userId: user._id, email, role });
-  generateToken(user, "Login Successfully!", 201, res);
+  generateToken(user, "Login Successfully!", 200, res);
 });
 
 export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
   const { firstName, lastName, email, phone, nic, dob, gender, password } =
     req.body;
+  
   if (
     !firstName ||
     !lastName ||
@@ -179,9 +183,11 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
 
-  const isRegistered = await User.findOne({ email });
+  const normalizedEmail = String(email).trim().toLowerCase();
+
+  const isRegistered = await User.findOne({ email: normalizedEmail });
   if (isRegistered) {
-    // don't let them know email exists already
+    // Don't let them know email exists already
     return next(new ErrorHandler("Admin registration failed. Please try again with different details.", 400));
   }
 
@@ -189,7 +195,7 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
     const admin = await User.create({
       firstName,
       lastName,
-      email,
+      email: normalizedEmail,
       phone,
       nic,
       dob,
@@ -197,10 +203,14 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
       password,
       role: "Admin",
     });
+    
+    const adminSafe = admin.toObject();
+    delete adminSafe.password;
+    
     res.status(200).json({
       success: true,
       message: "New Admin Registered Successfully",
-      admin,
+      admin: adminSafe,
     });
   } catch (error) {
     if (error.code === 11000) {
@@ -214,11 +224,14 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
   if (!req.files || Object.keys(req.files).length === 0) {
     return next(new ErrorHandler("Doctor Avatar Required!", 400));
   }
+  
   const { docAvatar } = req.files;
   const allowedFormats = ["image/png", "image/jpeg", "image/webp"];
+  
   if (!allowedFormats.includes(docAvatar.mimetype)) {
     return next(new ErrorHandler("File Format Not Supported!", 400));
   }
+  
   const {
     firstName,
     lastName,
@@ -230,6 +243,7 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
     password,
     doctorDepartment,
   } = req.body;
+  
   if (
     !firstName ||
     !lastName ||
@@ -244,15 +258,20 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
   ) {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
-  const isRegistered = await User.findOne({ email });
+
+  const normalizedEmail = String(email).trim().toLowerCase();
+
+  const isRegistered = await User.findOne({ email: normalizedEmail });
   if (isRegistered) {
     return next(
       new ErrorHandler("Doctor With This Email Already Exists!", 400)
     );
   }
+  
   const cloudinaryResponse = await cloudinary.uploader.upload(
     docAvatar.tempFilePath
   );
+  
   if (!cloudinaryResponse || cloudinaryResponse.error) {
     console.error(
       "Cloudinary Error:",
@@ -262,10 +281,11 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
       new ErrorHandler("Failed To Upload Doctor Avatar To Cloudinary", 500)
     );
   }
+  
   const doctor = await User.create({
     firstName,
     lastName,
-    email,
+    email: normalizedEmail,
     phone,
     nic,
     dob,
@@ -278,10 +298,14 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
       url: cloudinaryResponse.secure_url,
     },
   });
+  
+  const doctorSafe = doctor.toObject();
+  delete doctorSafe.password;
+  
   res.status(200).json({
     success: true,
     message: "New Doctor Registered",
-    doctor,
+    doctor: doctorSafe,
   });
 });
 
@@ -289,6 +313,7 @@ export const getAllDoctors = catchAsyncErrors(async (req, res, next) => {
   // Return only public fields
   const doctors = await User.find({ role: "Doctor" })
     .select("firstName lastName doctorDepartment docAvatar");
+  
   res.status(200).json({
     success: true,
     doctors,
@@ -314,13 +339,10 @@ export const logoutAdmin = catchAsyncErrors(async (req, res, next) => {
     .cookie("adminToken", "", {
       httpOnly: true,
       secure: isProduction,
-      sameSite: 'strict',
+      sameSite: isProduction ? 'none' : 'lax',
       expires: new Date(Date.now()),
     })
-    .json({
-      success: true,
-      message: "Admin Logged Out Successfully.",
-    });
+    .json({ success: true, message: "Admin Logged Out Successfully." });
 });
 
 // Logout function for frontend patient
@@ -334,25 +356,24 @@ export const logoutPatient = catchAsyncErrors(async (req, res, next) => {
     .cookie("patientToken", "", {
       httpOnly: true,
       secure: isProduction,
-      sameSite: 'strict',
+      sameSite: isProduction ? 'none' : 'lax',
       expires: new Date(Date.now()),
     })
-    .json({
-      success: true,
-      message: "Patient Logged Out Successfully.",
-    });
+    .json({ success: true, message: "Patient Logged Out Successfully." });
 });
 
 export const googleLogin = catchAsyncErrors(async (req, res, next) => {
   const { idToken, role = "Patient" } = req.body;
+  
   if (!idToken) {
     return next(new ErrorHandler("Google ID token is required!", 400));
   }
 
+  // Verify Google ID token
   let profile;
   try {
     profile = await verifyGoogleIdToken(idToken);
-  } catch {
+  } catch (error) {
     return next(new ErrorHandler("Invalid Google token!", 401));
   }
 
@@ -362,18 +383,25 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
 
   // Find existing user by email
   let user = await User.findOne({ email: profile.email }).select("+password");
+  let isNewUser = false;
 
   // Auto-create a Patient on first Google login
   if (!user) {
     if (role !== "Patient") {
-      return next(new ErrorHandler("Only Patients can sign up via Google.", 403));
+      return next(
+        new ErrorHandler("Only Patients can sign up via Google.", 403)
+      );
     }
 
     // Ensure name validation passes (minLength: 3)
     const safeFirstName =
-      profile.firstName && profile.firstName.length >= 3 ? profile.firstName : "Google";
+      profile.firstName && profile.firstName.length >= 3
+        ? profile.firstName
+        : "Google";
     const safeLastName =
-      profile.lastName && profile.lastName.length >= 3 ? profile.lastName : "User";
+      profile.lastName && profile.lastName.length >= 3
+        ? profile.lastName
+        : "User";
 
     // Optional: upload Google avatar to Cloudinary (fallback to direct URL)
     let avatar = {};
@@ -385,11 +413,13 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
           overwrite: true,
         });
         avatar = { public_id: upload.public_id, url: upload.secure_url };
-      } catch {
+      } catch (err) {
+        // Fallback to direct URL if Cloudinary upload fails
         avatar = { url: profile.picture };
       }
     }
 
+    // Generate a secure random password (user won't need it)
     const randomPassword = crypto.randomBytes(24).toString("hex");
 
     try {
@@ -406,6 +436,7 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
         emailVerified: true,
         profileCompleted: false, // allows missing phone/nic/dob/gender
       });
+      isNewUser = true;
     } catch (err) {
       return next(
         new ErrorHandler(
@@ -415,18 +446,37 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
       );
     }
   } else {
+    // Existing user - verify role matches
     if (role && role !== user.role) {
-      return next(new ErrorHandler(`${user.role} not authorized for this resource!`, 403));
+      return next(
+        new ErrorHandler(
+          `${user.role} not authorized for this resource!`,
+          403
+        )
+      );
+    }
+
+    // Update OAuth metadata if not set (for users created via traditional signup)
+    if (!user.fromGoogle) {
+      user.fromGoogle = true;
+      user.provider = "google";
+      user.providerId = profile.sub;
+      user.emailVerified = true;
+      await user.save();
     }
   }
 
-  // Issue your existing app JWT cookie and include completion flag
-  const needsProfileCompletion = !user.profileCompleted;
-  generateToken(user, needsProfileCompletion ? "Login Successful. Please complete your profile." : "Login Successfully!", user.isNew ? 201 : 200, res);
+  // Determine message based on profile completion status
+  let message;
+  if (isNewUser) {
+    message = "User Registered via Google! Please complete your profile.";
+  } else if (!user.profileCompleted) {
+    message = "Login Successful. Please complete your profile.";
+  } else {
+    message = "Login Successfully!";
+  }
 
-  res.status(user.isNew ? 201 : 200).json({
-    success: true,
-    message: user.isNew ? "User Registered via Google!" : "Login Successfully!",
-    user,
-  });
+  // Generate JWT token and send response (this already sends the response)
+  const statusCode = isNewUser ? 201 : 200;
+  generateToken(user, message, statusCode, res);
 });

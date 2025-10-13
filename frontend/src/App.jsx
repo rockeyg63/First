@@ -21,19 +21,17 @@ const App = () => {
       try {
         const response = await axios.get(
           "http://localhost:5000/api/v1/user/patient/me",
-          {
-            withCredentials: true,
-          }
+          { withCredentials: true }
         );
         setIsAuthenticated(true);
         setUser(response.data.user);
-      } catch (error) {
+      } catch {
         setIsAuthenticated(false);
         setUser({});
       }
     };
     fetchUser();
-  }, [isAuthenticated]);
+  }, []);
 
   return (
     <>

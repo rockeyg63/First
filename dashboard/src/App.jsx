@@ -27,19 +27,17 @@ const App = () => {
       try {
         const response = await axios.get(
           "http://localhost:5000/api/v1/user/admin/me",
-          {
-            withCredentials: true,
-          }
+          { withCredentials: true }
         );
         setIsAuthenticated(true);
         setAdmin(response.data.user);
-      } catch (error) {
+      } catch {
         setIsAuthenticated(false);
         setAdmin({});
       }
     };
     fetchUser();
-  }, [isAuthenticated]);
+  }, []);
 
   return (
     <Router>

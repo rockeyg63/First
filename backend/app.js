@@ -8,6 +8,7 @@ import { errorMiddleware } from "./middlewares/error.js";
 import messageRouter from "./router/messageRouter.js";
 import userRouter from "./router/userRouter.js";
 import appointmentRouter from "./router/appointmentRouter.js";
+import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import mongoSanitize from "express-mongo-sanitize";
 import hpp from "hpp";
@@ -25,6 +26,9 @@ const logsDir = path.join(__dirname, "logs");
 if (!fs.existsSync(logsDir)) {
   fs.mkdirSync(logsDir);
 }
+
+
+
 
 const app = express();
 config({ path: "./config.env" });
@@ -63,6 +67,7 @@ app.use(
   cors({
     origin: [process.env.FRONTEND_URL_ONE, process.env.FRONTEND_URL_TWO],
     methods: ["GET", "POST", "DELETE", "PUT"], // fixed key name
+
     credentials: true,
   })
 );
@@ -86,6 +91,36 @@ app.use(
 // Sanitize all incoming inputs (now also covers multipart/form-data bodies)
 app.use(xssSanitizer);
 
+// Rate limiting (global for all API routes)
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  standardHeaders: true, 
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests. Please try again later."
+  }
+});
+
+// Tighter limiter for auth-sensitive endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many login attempts. Please wait and try again."
+  }
+});
+
+// Apply global limiter
+app.use("/api/", apiLimiter);
+
+// (If you have explicit login/register routes under /api/v1/user)
+app.use("/api/v1/user/login", authLimiter);
+app.use("/api/v1/user/register", authLimiter);
 app.use("/api/v1/message", messageRouter);
 app.use("/api/v1/user", userRouter);
 app.use("/api/v1/appointment", appointmentRouter);
