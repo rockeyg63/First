@@ -11,23 +11,19 @@ const isValidObjectId = (id) => {
 };
 
 export const postAppointment = catchAsyncErrors(async (req, res, next) => {
-  const {
-    firstName,
-    lastName,
-    email,
-    phone,
-    nic,
-    dob,
-    gender,
-    appointment_date,
-    department,
-    doctor_firstName,
-    doctor_lastName,
-    hasVisited,
-    address,
-  } = req.body;
-  
-  // Input validation
+  const firstName = String(req.body.firstName ?? "");
+  const lastName = String(req.body.lastName ?? "");
+  const email = String(req.body.email ?? "");
+  const phone = String(req.body.phone ?? "");
+  const nic = String(req.body.nic ?? "");
+  const dob = req.body.dob; // date validated by schema
+  const gender = String(req.body.gender ?? "");
+  const appointment_date = String(req.body.appointment_date ?? "");
+  const department = String(req.body.department ?? "");
+  const doctor_firstName = String(req.body.doctor_firstName ?? "");
+  const doctor_lastName = String(req.body.doctor_lastName ?? "");
+  const hasVisited = Boolean(req.body.hasVisited);
+  const address = String(req.body.address ?? "");
   if (
     !firstName ||
     !lastName ||
@@ -146,29 +142,23 @@ export const getAllAppointments = catchAsyncErrors(async (req, res, next) => {
 export const updateAppointmentStatus = catchAsyncErrors(
   async (req, res, next) => {
     const { id } = req.params;
-
-    if (!isValidObjectId(id)) {
-      return next(new ErrorHandler("Invalid appointment ID format", 400));
+    const { status } = req.body; // ALLOWLIST
+    if (!["Pending", "Accepted", "Rejected"].includes(status)) {
+      return next(new ErrorHandler("Invalid status value!", 400));
     }
-
-    // Only allow status updates, and match schema enum exactly
-    const { status } = req.body;
-    const allowedStatuses = ["Pending", "Accepted", "Rejected"];
-    if (!status || !allowedStatuses.includes(status)) {
-      return next(new ErrorHandler("Invalid status value", 400));
-    }
-
     const appointment = await Appointment.findById(id);
     if (!appointment) {
       return next(new ErrorHandler("Appointment not found!", 404));
     }
-
     await Appointment.findByIdAndUpdate(
       id,
-      { $set: { status } },
-      { new: true, runValidators: true }
+      { status }, // ONLY update status
+      {
+        new: true,
+        runValidators: true,
+        useFindAndModify: false,
+      }
     );
-
     res.status(200).json({
       success: true,
       message: "Appointment Status Updated!",

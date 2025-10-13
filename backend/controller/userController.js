@@ -6,8 +6,14 @@ import cloudinary from "cloudinary";
 import { securityLogger } from '../utils/logger.js'; // removed unused logger
 
 export const patientRegister = catchAsyncErrors(async (req, res, next) => {
-  const { firstName, lastName, email, phone, nic, dob, gender, password } =
-    req.body;
+  const firstName = String(req.body.firstName ?? "");
+  const lastName = String(req.body.lastName ?? "");
+  const email = String(req.body.email ?? "");
+  const phone = String(req.body.phone ?? "");
+  const nic = String(req.body.nic ?? "");
+  const dob = req.body.dob;
+  const gender = String(req.body.gender ?? "");
+  const password = String(req.body.password ?? "");
   if (
     !firstName ||
     !lastName ||
@@ -41,15 +47,19 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
 });
 
 export const login = catchAsyncErrors(async (req, res, next) => {
-  const { email, password, confirmPassword, role } = req.body;
-  
-  // Log login attempt (redacting password)
-  securityLogger.info(`Login attempt`, { 
+// Normalize and sanitize inputs safely
+  const email = String(req.body.email ?? "").trim().toLowerCase();
+  const password = String(req.body.password ?? "").trim();
+  const confirmPassword = String(req.body.confirmPassword ?? "").trim();
+  const role = String(req.body.role ?? "").trim();
+
+  // Log login attempt (redacting sensitive info)
+  securityLogger.info(`Login attempt`, {
     email,
     role,
-    ip: req.ip || req.headers['x-forwarded-for']
+    ip: req.ip || req.headers["x-forwarded-for"],
   });
-  
+  // Validate inputs
   if (!email || !password || !confirmPassword || !role) {
     securityLogger.warn(`Login failed: Incomplete form`, { email, role });
     return next(new ErrorHandler("Please Fill Full Form!", 400));
