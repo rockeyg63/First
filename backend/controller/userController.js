@@ -31,29 +31,32 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
 
+  //  FIX: Normalize email to prevent case-sensitive duplicates
+  const normalizedEmail = String(email).trim().toLowerCase();
+
   // Timing attack prevention
   const startTime = Date.now();
 
-  const normalizedEmail = String(email).trim().toLowerCase();
+  //  FIX: Check with normalized email
   const isRegistered = await User.findOne({ email: normalizedEmail });
 
   if (isRegistered) {
-    // Do not reveal that email exists already
-    // Simulate the registration process timing instead
-    await new Promise(resolve => setTimeout(resolve, 500));
+    // Add minimum response time to prevent timing attacks
+    const elapsedTime = Date.now() - startTime;
+    const minResponseTime = 1000;
+    if (elapsedTime < minResponseTime) {
+      await new Promise(resolve => setTimeout(resolve, minResponseTime - elapsedTime));
+    }
     
-    // Don't indicate email already exists
-    return res.status(200).json({
-      success: true,
-      message: "Registration successful! Please check your email for verification instructions.",
-    });
+    //  FIX: Return proper error instead of fake success
+    return next(new ErrorHandler("User already registered with this email!", 400));
   }
 
   try {
     const user = await User.create({
       firstName,
       lastName,
-      email: normalizedEmail,
+      email: normalizedEmail, // Store normalized email
       phone,
       nic,
       dob,
@@ -64,27 +67,24 @@ export const patientRegister = catchAsyncErrors(async (req, res, next) => {
 
     // Adding minimum response time to prevent timing attacks
     const elapsedTime = Date.now() - startTime;
-    const minResponseTime = 1000; // 1 sec minimum
+    const minResponseTime = 1000;
     if (elapsedTime < minResponseTime) {
       await new Promise(resolve => setTimeout(resolve, minResponseTime - elapsedTime));
     }
 
+    //  This generateToken now sends sanitized user without password
     generateToken(user, "User Registered Successfully!", 200, res);
   } catch (error) {
-    // Handling duplicate key errors or other validation errors
+    // Handling duplicate key errors
     if (error.code === 11000) {
-      // Duplicate key error - but not revealing which field
-      return res.status(200).json({
-        success: true,
-        message: "Registration successful! Please check your email for verification instructions.",
-      });
+      return next(new ErrorHandler("User already registered with this email!", 400));
     }
     return next(new ErrorHandler("Registration failed. Please try again.", 400));
   }
 });
 
 export const login = catchAsyncErrors(async (req, res, next) => {
-  // Normalize and sanitize inputs safely
+  //  Normalize email from the start
   const email = String(req.body.email ?? "").trim().toLowerCase();
   const password = String(req.body.password ?? "").trim();
   const confirmPassword = String(req.body.confirmPassword ?? "").trim();
@@ -112,7 +112,7 @@ export const login = catchAsyncErrors(async (req, res, next) => {
   // Simulating timing to prevent timing attacks
   const startTime = Date.now();
   
-  // Find user and include failed login attempts
+  // Find user with normalized email
   const user = await User.findOne({ email }).select("+password +failedLoginAttempts +accountLockUntil");
   
   // Will always do password comparing to prevent timing attacks
@@ -129,6 +129,12 @@ export const login = catchAsyncErrors(async (req, res, next) => {
 
   // Check if user exists and account is not locked
   if (!user) {
+    // Add minimum response time
+    const elapsedTime = Date.now() - startTime;
+    const minResponseTime = 1000;
+    if (elapsedTime < minResponseTime) {
+      await new Promise(resolve => setTimeout(resolve, minResponseTime - elapsedTime));
+    }
     return next(new ErrorHandler(genericError, 400));
   }
 
@@ -141,28 +147,36 @@ export const login = catchAsyncErrors(async (req, res, next) => {
   // Check password
   if (!isPasswordMatch) {
     await user.incFailedLoginAttempts();
+    // Add minimum response time
+    const elapsedTime = Date.now() - startTime;
+    const minResponseTime = 1000;
+    if (elapsedTime < minResponseTime) {
+      await new Promise(resolve => setTimeout(resolve, minResponseTime - elapsedTime));
+    }
     return next(new ErrorHandler(genericError, 400));
   }
 
-  // Check user's role - not revealing specific role info
+  // Check user's role
   if (role !== user.role) {
     await user.incFailedLoginAttempts();
     return next(new ErrorHandler(genericError, 400));
   }
 
-  // Successful login - so reset failed tries
+  // Successful login - reset failed attempts
   if (user.failedLoginAttempts > 0) {
     await user.resetFailedLoginAttempts();
   }
 
   // Add min response time to prevent timing attacks
   const elapsedTime = Date.now() - startTime;
-  const minResponseTime = 1000; // 1 second minimum
+  const minResponseTime = 1000;
   if (elapsedTime < minResponseTime) {
     await new Promise(resolve => setTimeout(resolve, minResponseTime - elapsedTime));
   }
 
   securityLogger.info(`Login successful`, { userId: user._id, email, role });
+  
+  //  This now sends sanitized user without password
   generateToken(user, "Login Successfully!", 200, res);
 });
 
@@ -183,19 +197,19 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
 
+  //  Normalize email
   const normalizedEmail = String(email).trim().toLowerCase();
 
   const isRegistered = await User.findOne({ email: normalizedEmail });
   if (isRegistered) {
-    // Don't let them know email exists already
-    return next(new ErrorHandler("Admin registration failed. Please try again with different details.", 400));
+    return next(new ErrorHandler("Admin With This Email Already Exists!", 400));
   }
 
   try {
     const admin = await User.create({
       firstName,
       lastName,
-      email: normalizedEmail,
+      email: normalizedEmail, //  Use normalized email
       phone,
       nic,
       dob,
@@ -204,8 +218,10 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
       role: "Admin",
     });
     
+    //  Remove password from response
     const adminSafe = admin.toObject();
     delete adminSafe.password;
+    delete adminSafe.__v;
     
     res.status(200).json({
       success: true,
@@ -214,7 +230,7 @@ export const addNewAdmin = catchAsyncErrors(async (req, res, next) => {
     });
   } catch (error) {
     if (error.code === 11000) {
-      return next(new ErrorHandler("Admin registration failed. Please try again with different details.", 400));
+      return next(new ErrorHandler("Admin With This Email Already Exists!", 400));
     }
     return next(new ErrorHandler("Admin registration failed. Please try again.", 400));
   }
@@ -253,12 +269,12 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
     !dob ||
     !gender ||
     !password ||
-    !doctorDepartment ||
-    !docAvatar
+    !doctorDepartment
   ) {
     return next(new ErrorHandler("Please Fill Full Form!", 400));
   }
 
+  // Normalize email
   const normalizedEmail = String(email).trim().toLowerCase();
 
   const isRegistered = await User.findOne({ email: normalizedEmail });
@@ -282,37 +298,46 @@ export const addNewDoctor = catchAsyncErrors(async (req, res, next) => {
     );
   }
   
-  const doctor = await User.create({
-    firstName,
-    lastName,
-    email: normalizedEmail,
-    phone,
-    nic,
-    dob,
-    gender,
-    password,
-    role: "Doctor",
-    doctorDepartment,
-    docAvatar: {
-      public_id: cloudinaryResponse.public_id,
-      url: cloudinaryResponse.secure_url,
-    },
-  });
-  
-  const doctorSafe = doctor.toObject();
-  delete doctorSafe.password;
-  
-  res.status(200).json({
-    success: true,
-    message: "New Doctor Registered",
-    doctor: doctorSafe,
-  });
+  try {
+    const doctor = await User.create({
+      firstName,
+      lastName,
+      email: normalizedEmail, //  Use normalized email
+      phone,
+      nic,
+      dob,
+      gender,
+      password,
+      role: "Doctor",
+      doctorDepartment,
+      docAvatar: {
+        public_id: cloudinaryResponse.public_id,
+        url: cloudinaryResponse.secure_url,
+      },
+    });
+    
+    // Remove password from response
+    const doctorSafe = doctor.toObject();
+    delete doctorSafe.password;
+    delete doctorSafe.__v;
+    
+    res.status(200).json({
+      success: true,
+      message: "New Doctor Registered",
+      doctor: doctorSafe,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return next(new ErrorHandler("Doctor With This Email Already Exists!", 400));
+    }
+    return next(new ErrorHandler("Doctor registration failed. Please try again.", 400));
+  }
 });
 
 export const getAllDoctors = catchAsyncErrors(async (req, res, next) => {
-  // Return only public fields
+  //  Exclude password and sensitive fields
   const doctors = await User.find({ role: "Doctor" })
-    .select("firstName lastName doctorDepartment docAvatar");
+    .select("-password -__v -failedLoginAttempts -accountLockUntil");
   
   res.status(200).json({
     success: true,
@@ -321,7 +346,14 @@ export const getAllDoctors = catchAsyncErrors(async (req, res, next) => {
 });
 
 export const getUserDetails = catchAsyncErrors(async (req, res, next) => {
-  const user = req.user;
+  //  Fetch user without password
+  const user = await User.findById(req.user.id)
+    .select("-password -__v -failedLoginAttempts -accountLockUntil");
+  
+  if (!user) {
+    return next(new ErrorHandler("User not found", 404));
+  }
+  
   res.status(200).json({
     success: true,
     user,
@@ -381,8 +413,11 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("Google email is not verified!", 403));
   }
 
-  // Find existing user by email
-  let user = await User.findOne({ email: profile.email }).select("+password");
+  // Normalize Google email too
+  const normalizedEmail = String(profile.email).trim().toLowerCase();
+
+  // Find existing user by normalized email
+  let user = await User.findOne({ email: normalizedEmail }).select("+password");
   let isNewUser = false;
 
   // Auto-create a Patient on first Google login
@@ -403,7 +438,7 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
         ? profile.lastName
         : "User";
 
-    // Optional: upload Google avatar to Cloudinary (fallback to direct URL)
+    // Optional: upload Google avatar to Cloudinary
     let avatar = {};
     if (profile.picture) {
       try {
@@ -414,19 +449,18 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
         });
         avatar = { public_id: upload.public_id, url: upload.secure_url };
       } catch (err) {
-        // Fallback to direct URL if Cloudinary upload fails
         avatar = { url: profile.picture };
       }
     }
 
-    // Generate a secure random password (user won't need it)
+    // Generate a secure random password
     const randomPassword = crypto.randomBytes(24).toString("hex");
 
     try {
       user = await User.create({
         firstName: safeFirstName,
         lastName: safeLastName,
-        email: profile.email,
+        email: normalizedEmail, // Use normalized email
         password: randomPassword,
         role: "Patient",
         avatar,
@@ -434,10 +468,13 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
         provider: "google",
         providerId: profile.sub,
         emailVerified: true,
-        profileCompleted: false, // allows missing phone/nic/dob/gender
+        profileCompleted: false,
       });
       isNewUser = true;
     } catch (err) {
+      if (err.code === 11000) {
+        return next(new ErrorHandler("User already exists with this email!", 409));
+      }
       return next(
         new ErrorHandler(
           "Auto-creation failed. Please try again or register manually.",
@@ -456,7 +493,7 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
       );
     }
 
-    // Update OAuth metadata if not set (for users created via traditional signup)
+    // Update OAuth metadata if not set
     if (!user.fromGoogle) {
       user.fromGoogle = true;
       user.provider = "google";
@@ -476,7 +513,8 @@ export const googleLogin = catchAsyncErrors(async (req, res, next) => {
     message = "Login Successfully!";
   }
 
-  // Generate JWT token and send response (this already sends the response)
   const statusCode = isNewUser ? 201 : 200;
+  
+  // This now sends sanitized user without password
   generateToken(user, message, statusCode, res);
 });

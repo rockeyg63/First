@@ -19,7 +19,7 @@ const Login = () => {
     try {
       await axios
         .post(
-          "http://localhost:5000/api/v1/user/login",
+          "http://localhost:5001/api/v1/user/login",
           { email, password, confirmPassword, role: "Patient" },
           {
             withCredentials: true,
@@ -54,7 +54,7 @@ const Login = () => {
           const idToken = response.credential;
           try {
             const res = await axios.post(
-              "http://localhost:5000/api/v1/user/google/login",
+              "http://localhost:5001/api/v1/user/google/login",
               { idToken, role: "Patient" },
               {
                 withCredentials: true,
@@ -121,7 +121,9 @@ const Login = () => {
         </p>
 
         {/* Google Sign-In - Highlighted card (now above the form) */}
-        <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
+        <div
+          style={{ display: "flex", justifyContent: "center", marginTop: 8 }}
+        >
           <div
             style={{
               width: "100%",

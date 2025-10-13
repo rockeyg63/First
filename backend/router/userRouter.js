@@ -27,7 +27,7 @@ import {
   generalRateLimit,
 } from "../middlewares/rateLimiter.js";
 
-router.post("/patient/register", registrationRateLimit, patientRegister);
+router.post("/patient/register", patientRegister);
 router.post("/login", loginRateLimit, login);
 
 router.get("/doctors", getAllDoctors);

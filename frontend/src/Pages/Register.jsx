@@ -24,7 +24,7 @@ const Register = () => {
     try {
       await axios
         .post(
-          "http://localhost:5000/api/v1/user/patient/register",
+          "http://localhost:5001/api/v1/user/patient/register",
           { firstName, lastName, email, phone, nic, dob, gender, password },
           {
             withCredentials: true,
@@ -64,7 +64,7 @@ const Register = () => {
           const idToken = response.credential;
           try {
             const res = await axios.post(
-              "http://localhost:5000/api/v1/user/google/login",
+              "http://localhost:5001/api/v1/user/google/login",
               { idToken, role: "Patient" },
               {
                 withCredentials: true,
@@ -128,7 +128,9 @@ const Register = () => {
         </p>
 
         {/* Google Sign-Up - Highlighted card (now above the form) */}
-        <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
+        <div
+          style={{ display: "flex", justifyContent: "center", marginTop: 8 }}
+        >
           <div
             style={{
               width: "100%",

@@ -27,14 +27,11 @@ if (!fs.existsSync(logsDir)) {
   fs.mkdirSync(logsDir);
 }
 
-
-
-
 const app = express();
 config({ path: "./config.env" });
 
 // trust proxy for accurate IP detection in rate limiting
-app.set('trust proxy', 1);
+app.set("trust proxy", 1);
 
 // Security headers
 app.use(helmet());
@@ -45,13 +42,17 @@ app.use(
     directives: {
       "default-src": ["'self'"],
       "img-src": ["'self'", "data:", "blob:", "https://res.cloudinary.com"],
-      "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+      "style-src": [
+        "'self'",
+        "'unsafe-inline'",
+        "https://fonts.googleapis.com",
+      ],
       "font-src": ["'self'", "https://fonts.gstatic.com"],
       "connect-src": [
         "'self'",
         process.env.FRONTEND_URL_ONE,
         process.env.FRONTEND_URL_TWO,
-        "http://localhost:5000",
+        "http://localhost:5001",
         "http://localhost:5173",
         "http://localhost:5174",
       ].filter(Boolean),
@@ -90,17 +91,21 @@ app.use(
 
 // Sanitize all incoming inputs (now also covers multipart/form-data bodies)
 app.use(xssSanitizer);
+app.use((req, res, next) => {
+  console.log(">>> sanitized body:", JSON.stringify(req.body));
+  next();
+});
 
 // Rate limiting (global for all API routes)
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
-  standardHeaders: true, 
+  standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    message: "Too many requests. Please try again later."
-  }
+    message: "Too many requests. Please try again later.",
+  },
 });
 
 // Tighter limiter for auth-sensitive endpoints
@@ -111,8 +116,8 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
   message: {
     success: false,
-    message: "Too many login attempts. Please wait and try again."
-  }
+    message: "Too many login attempts. Please wait and try again.",
+  },
 });
 
 // Apply global limiter
