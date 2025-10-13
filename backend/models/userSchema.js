@@ -80,6 +80,15 @@ const userSchema = new mongoose.Schema({
     public_id: String,
     url: String,
   },
+
+  // acc. lockout fields for brute force protection
+  failedLoginAttempts: {
+    type: Number,
+    default: 0,
+  },
+  accountLockUntil: {
+    type: Date,
+  },
   // New optional avatar for patients/general users
   avatar: {
     public_id: String,
@@ -102,6 +111,49 @@ userSchema.pre("save", async function (next) {
 
 userSchema.methods.comparePassword = async function (enteredPassword) {
   return await bcrypt.compare(enteredPassword, this.password);
+};
+
+// consts for acc lockout
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCK_TIME = 2 * 60 * 60 * 1000; // 2 hours in milliseconds
+
+// virtual property to check if account is locked
+userSchema.virtual("isLocked").get(function () {
+  return !!(this.accountLockUntil && this.accountLockUntil > Date.now());
+});
+
+// Methd to handle failed login attempts
+userSchema.methods.incFailedLoginAttempts = function () {
+  // Check if prev lock has expired
+  if (this.accountLockUntil && this.accountLockUntil < Date.now()) {
+    return this.updateOne({
+      $unset: {
+        failedLoginAttempts: 1,
+        accountLockUntil: 1,
+      },
+    });
+  }
+
+  const updates = { $inc: { failedLoginAttempts: 1 } };
+
+  // Lock acc if max attempts reached
+  if (this.failedLoginAttempts + 1 >= MAX_LOGIN_ATTEMPTS && !this.isLocked) {
+    updates.$set = {
+      accountLockUntil: Date.now() + LOCK_TIME,
+    };
+  }
+
+  return this.updateOne(updates);
+};
+
+// Methd to reset failed login attempts on successful login
+userSchema.methods.resetFailedLoginAttempts = function () {
+  return this.updateOne({
+    $unset: {
+      failedLoginAttempts: 1,
+      accountLockUntil: 1,
+    },
+  });
 };
 
 userSchema.methods.generateJsonWebToken = function () {

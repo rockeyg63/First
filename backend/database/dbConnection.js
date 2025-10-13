@@ -4,7 +4,7 @@ export const dbConnection = () => {
   mongoose.set("sanitizeFilter", true);
   mongoose
     .connect(process.env.MONGO_URI, {
-      dbName: "MERN_STACK_HOSPITAL_MANAGEMENT_SYSTEM_DEPLOYED",
+      dbName: "hospitalDB",
     })
     .then(() => {
       console.log("Connected to database!");

@@ -29,6 +29,9 @@ if (!fs.existsSync(logsDir)) {
 const app = express();
 config({ path: "./config.env" });
 
+// trust proxy for accurate IP detection in rate limiting
+app.set('trust proxy', 1);
+
 // Security headers
 app.use(helmet());
 // Optional CSP (tune as needed; relax for dev if it breaks tooling)
