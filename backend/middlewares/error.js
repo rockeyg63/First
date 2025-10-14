@@ -1,3 +1,5 @@
+import { logger } from '../utils/logger.js';
+
 class ErrorHandler extends Error {
   constructor(message, statusCode) {
     super(message);
@@ -8,24 +10,36 @@ class ErrorHandler extends Error {
 export const errorMiddleware = (err, req, res, next) => {
   err.message = err.message || "Internal Server Error";
   err.statusCode = err.statusCode || 500;
+  
+  // Log the error details
+  logger.error(`${req.method} ${req.originalUrl} - ${err.message}`, {
+    statusCode: err.statusCode,
+    stack: err.stack,
+    ...(err.code ? { errorCode: err.code } : {})
+  });
 
+  // Handle known error types
   if (err.code === 11000) {
-    const message = `Duplicate ${Object.keys(err.keyValue)} Entered`,
-      err = new ErrorHandler(message, 400);
+    err.message = `Duplicate ${Object.keys(err.keyValue)} Entered`;
+    err.statusCode = 400;
   }
+  
   if (err.name === "JsonWebTokenError") {
-    const message = `Json Web Token is invalid, Try again!`;
-    err = new ErrorHandler(message, 400);
+    err.message = `Json Web Token is invalid, Try again!`;
+    err.statusCode = 400;
   }
+  
   if (err.name === "TokenExpiredError") {
-    const message = `Json Web Token is expired, Try again!`;
-    err = new ErrorHandler(message, 400);
+    err.message = `Json Web Token is expired, Try again!`;
+    err.statusCode = 400;
   }
+  
   if (err.name === "CastError") {
-    const message = `Invalid ${err.path}`,
-      err = new ErrorHandler(message, 400);
+    err.message = `Invalid ${err.path}`;
+    err.statusCode = 400;
   }
 
+  // Format error message for response
   const errorMessage = err.errors
     ? Object.values(err.errors)
         .map((error) => error.message)
@@ -34,7 +48,6 @@ export const errorMiddleware = (err, req, res, next) => {
 
   return res.status(err.statusCode).json({
     success: false,
-    // message: err.message,
     message: errorMessage,
   });
 };
