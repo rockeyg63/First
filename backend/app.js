@@ -19,6 +19,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { xssSanitizer } from "./middlewares/xssSanitizer.js";
 import os from "os";
+import testRouter from "./router/testRouter.js";
 
 // Create logs directory if it doesn't exist
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -90,7 +91,7 @@ app.use(
 );
 
 // Sanitize all incoming inputs (now also covers multipart/form-data bodies)
-app.use(xssSanitizer);
+//app.use(xssSanitizer);
 app.use((req, res, next) => {
   console.log(">>> sanitized body:", JSON.stringify(req.body));
   next();
@@ -129,6 +130,7 @@ app.use("/api/v1/user/register", authLimiter);
 app.use("/api/v1/message", messageRouter);
 app.use("/api/v1/user", userRouter);
 app.use("/api/v1/appointment", appointmentRouter);
+app.use("/api/test", testRouter);
 
 dbConnection();
 

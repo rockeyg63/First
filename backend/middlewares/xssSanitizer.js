@@ -1,5 +1,11 @@
+// This code creates an Express middleware called xssSanitizer.
+// Its job is to clean all incoming user input (like req.body, req.query, and req.params) 
+// to prevent XSS (Cross-Site Scripting) attacks
 import { sanitizeInput } from "../utils/sanitizer.js";
 
+// These are fields that should not be sanitized, because:
+// Passwords and tokens might be modified accidentally if cleaned.
+// Sanitizing them could break login or authentication logic.
 const SENSITIVE_KEYS = new Set([
   "password",
   "confirmPassword",
@@ -11,6 +17,7 @@ const SENSITIVE_KEYS = new Set([
   "authorization",
 ]);
 
+//skip them too, because uploaded files are not text
 const FILE_KEYS = new Set(["docAvatar", "file", "files"]);
 
 // Recursively sanitize strings in objects/arrays, skipping sensitive fields
